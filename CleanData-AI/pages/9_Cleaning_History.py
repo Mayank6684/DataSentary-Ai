@@ -15,7 +15,7 @@ import streamlit as st
 from config.database import session_scope
 from core.cleaning.engine import CleaningError
 from services import cleaning_service
-from utils.ui import apply_theme, dataset_selector, empty_state, page_header
+from utils.ui import apply_theme, cleaning_run_actions_cached, cleaning_runs_cached, dataset_selector, empty_state, page_header
 
 st.set_page_config(page_title="Cleaning History · CleanData AI", page_icon="🧹", layout="wide")
 apply_theme()
@@ -28,8 +28,7 @@ page_header(
 dataset_id = dataset_selector()
 if dataset_id:
     uid = uuid.UUID(dataset_id)
-    with session_scope() as s:
-        runs = cleaning_service.list_runs(s, uid)
+    runs = cleaning_runs_cached(dataset_id)
     if not runs:
         empty_state("No cleaning runs yet for this dataset. Use **Data Cleaning** to preview and approve transformations.")
         st.stop()
@@ -54,8 +53,7 @@ if dataset_id:
     chosen = labels[chosen_label]
     run_id = uuid.UUID(chosen["id"])
 
-    with session_scope() as s:
-        actions = cleaning_service.load_run_actions(s, run_id)
+    actions = cleaning_run_actions_cached(chosen["id"])
     if actions:
         st.markdown("### Actions")
         rows = [

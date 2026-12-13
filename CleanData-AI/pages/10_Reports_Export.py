@@ -16,7 +16,7 @@ from sqlalchemy import select
 from config.database import session_scope
 from database.models import DatasetVersion
 from services import analytics_service, report_service
-from utils.ui import apply_theme, dataset_selector, page_header
+from utils.ui import apply_theme, dataset_selector, dataset_versions_cached, page_header, report_data_cached
 
 st.set_page_config(page_title="Reports & Export · CleanData AI", page_icon="🧹", layout="wide")
 apply_theme()
@@ -29,17 +29,11 @@ page_header(
 dataset_id = dataset_selector()
 if dataset_id:
     uid = uuid.UUID(dataset_id)
-    with session_scope() as s:
-        versions = s.scalars(
-            select(DatasetVersion).where(DatasetVersion.dataset_id == uid)
-            .order_by(DatasetVersion.version_number.desc())
-        ).all()
-        version_rows = [{"id": str(v.id), "number": v.number if hasattr(v, 'number') else v.version_number, "kind": v.kind} for v in versions]
+    version_rows = dataset_versions_cached(dataset_id)
     v_labels = {f"v{r['number']} · {r['kind']}": r for r in version_rows}
     chosen = v_labels[st.selectbox("Version to export", list(v_labels.keys()))]
 
-    with session_scope() as s:
-        report = report_service.build_report_data(s, uid, uuid.UUID(chosen["id"]))
+    report = report_data_cached(dataset_id, chosen["id"])
 
     ds, sc = report["dataset"], report["scores"]
     st.markdown(
@@ -69,6 +63,7 @@ if dataset_id:
         f"{stem}_cleaning_history.csv", "text/csv",
     )
     with st.expander("Version quality trail"):
-        with session_scope() as s:
-            trail = analytics_service.quality_summaries(s, uid)["versions"]
+        from utils.ui import quality_summaries_cached
+
+        trail = quality_summaries_cached(dataset_id)["versions"]
         st.dataframe(trail, use_container_width=True)

@@ -16,7 +16,7 @@ import streamlit as st
 from config.database import session_scope
 from core.profiling.profiler import profile_column
 from services import dataset_service, profiling_service
-from utils.ui import apply_theme, dataset_selector, page_header
+from utils.ui import apply_theme, dataset_selector, dataset_versions_cached, empty_state, page_header, profiles_cached
 
 st.set_page_config(page_title="Data Profiling · CleanData AI", page_icon="🧹", layout="wide")
 apply_theme()
@@ -28,33 +28,32 @@ page_header(
 
 
 @st.cache_data(show_spinner="Loading dataset…")
-def load_cached(dataset_id: str, version_number: int) -> pd.DataFrame:
+def load_cached(version_id: str) -> pd.DataFrame:
     with session_scope() as s:
-        # latest_version is queried fresh outside the cache; version_number keys it
-        ver = dataset_service.latest_version(s, uuid.UUID(dataset_id))
-        df, _ = dataset_service.load_version_dataframe(s, ver.id)
+        df, _ = dataset_service.load_version_dataframe(s, uuid.UUID(version_id))
     return df
 
 
 dataset_id = dataset_selector()
 if dataset_id:
-    with session_scope() as _s:
-        _ver = dataset_service.latest_version(_s, uuid.UUID(dataset_id))
-    df = load_cached(dataset_id, _ver.version_number if _ver else 0)
+    _vrows0 = dataset_versions_cached(dataset_id)
+    if not _vrows0:
+        empty_state("This dataset has no versions yet.")
+        st.stop()
+    df = load_cached(_vrows0[0]["id"])
     uid = uuid.UUID(dataset_id)
 
     if st.button("Re-run profiling and save to PostgreSQL", type="primary"):
         with session_scope() as s:
             version = dataset_service.latest_version(s, uid)
             profiling_service.profile_and_save(s, uid, version.id if version else None, df)
+        st.cache_data.clear()
         st.success("Profiling refreshed and saved.")
         st.rerun()
 
-    with session_scope() as s:
-        version = dataset_service.latest_version(s, uid)
-        saved = profiling_service.load_profiles(s, uid, version.id if version else None)
-        if not saved:
-            saved = profiling_service.load_profiles(s, uid)
+    _vrows = dataset_versions_cached(dataset_id)
+    _vid = _vrows[0]["id"] if _vrows else None
+    saved = profiles_cached(dataset_id, _vid) or profiles_cached(dataset_id, None)
     if saved:
         profiles = saved
     else:

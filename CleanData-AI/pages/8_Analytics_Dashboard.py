@@ -25,7 +25,7 @@ from core.analytics.queries import RetailQueries
 from core.analytics.retail_adapter import detect_retail_columns
 from database.models import DatasetVersion
 from services import analytics_service, dataset_service, ml_service
-from utils.ui import apply_theme, dataset_selector, page_header
+from utils.ui import apply_theme, dataset_selector, dataset_versions_cached, ml_runs_cached, page_header, quality_summaries_cached
 from visualizations.customer_charts import top_customers_fig
 from visualizations.quality_charts import issue_severity_fig, missing_by_column_fig, score_by_version_fig
 from visualizations.sales_charts import country_revenue_fig, monthly_revenue_fig
@@ -46,15 +46,33 @@ def load_version_cached(version_id: str) -> pd.DataFrame:
     return df
 
 
+@st.cache_data(ttl=300, show_spinner=False)
+def _table_exists_cached(dataset_id: str, version_number: int) -> bool:
+    return analytics_service.table_exists(uuid.UUID(dataset_id), version_number)
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def _bounds_countries_cached(table: str, mapping_key: tuple) -> tuple:
+    mapping = dict(mapping_key)
+    rq = RetailQueries(table, mapping)
+    with engine.connect() as conn:
+        mn, mx = rq.date_bounds(conn)
+        countries = rq.distinct_countries(conn) if "country" in mapping else []
+    return mn, mx, tuple(countries)
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def _retail_metrics_cached(table: str, mapping_key: tuple, start, end_exclusive, country):
+    dummy = pd.DataFrame(columns=[v for _, v in mapping_key])
+    return analytics_service.retail_metrics(
+        table, dummy, start=start, end_exclusive=end_exclusive, country=country
+    )
+
+
 dataset_id = dataset_selector()
 if dataset_id:
     uid = uuid.UUID(dataset_id)
-    with session_scope() as s:
-        versions = s.scalars(
-            select(DatasetVersion).where(DatasetVersion.dataset_id == uid)
-            .order_by(DatasetVersion.version_number.desc())
-        ).all()
-        version_rows = [{"id": str(v.id), "number": v.version_number, "kind": v.kind, "score": v.quality_score} for v in versions]
+    version_rows = dataset_versions_cached(dataset_id)
     if not version_rows:
         page_header("No versions", "Upload a dataset first.")
         st.stop()
@@ -62,9 +80,8 @@ if dataset_id:
     chosen = v_labels[st.selectbox("Dataset version", list(v_labels.keys()))]
     df = load_version_cached(chosen["id"])
 
-    with session_scope() as s:
-        summaries = analytics_service.quality_summaries(s, uid)
-        ml_runs = ml_service.list_runs(s, uid)
+    summaries = quality_summaries_cached(dataset_id)
+    ml_runs = ml_runs_cached(dataset_id)
     anomaly_total = int(sum(r["anomaly_count"] for r in ml_runs))
     issues_df = summaries["issues"]
     missing = df.isna().sum()
@@ -95,13 +112,13 @@ if dataset_id:
         st.info("This dataset is not retail-shaped (needs InvoiceNo, Quantity, InvoiceDate, UnitPrice), so retail BI metrics are unavailable. Quality summaries above still apply.")
     else:
         table = analytics_service.analytic_table_name(uid, chosen["number"])
-        if not analytics_service.table_exists(uid, chosen["number"]):
+        if not _table_exists_cached(dataset_id, chosen["number"]):
             with st.spinner("Loading this version into the PostgreSQL analytic table…"):
                 analytics_service.ensure_analytics_table(uid, chosen["number"], df)
-        rq = RetailQueries(table, mapping)
-        with engine.connect() as conn:
-            mn, mx = rq.date_bounds(conn)
-            countries = rq.distinct_countries(conn) if "country" in mapping else []
+            _table_exists_cached.clear()
+        mapping_key = tuple(sorted(mapping.items()))
+        mn, mx, countries_t = _bounds_countries_cached(table, mapping_key)
+        countries = list(countries_t)
         f1, f2, f3 = st.columns(3)
         min_d = pd.to_datetime(mn).date() if mn is not None and pd.notna(mn) else None
         max_d = pd.to_datetime(mx).date() if mx is not None and pd.notna(mx) else None
@@ -110,10 +127,10 @@ if dataset_id:
         country = f3.selectbox("Country", ["All"] + countries) if countries else "All"
         country_param = None if country == "All" else country
 
-        metrics = analytics_service.retail_metrics(
-            table, df,
-            start=start_d, end_exclusive=(end_d + timedelta(days=1)) if end_d else None,
-            country=country_param,
+        metrics = _retail_metrics_cached(
+            table, mapping_key,
+            start_d, (end_d + timedelta(days=1)) if end_d else None,
+            country_param,
         )
         srow = metrics["summary"].iloc[0]
         orders = int(srow["orders"])

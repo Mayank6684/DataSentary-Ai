@@ -14,7 +14,7 @@ import streamlit as st
 
 from config.database import session_scope
 from services import dataset_service
-from utils.ui import apply_theme, dataset_selector, page_header
+from utils.ui import apply_theme, dataset_selector, dataset_versions_cached, empty_state, page_header
 
 st.set_page_config(page_title="Data Explorer · CleanData AI", page_icon="🧹", layout="wide")
 apply_theme()
@@ -26,20 +26,20 @@ page_header(
 
 
 @st.cache_data(show_spinner="Loading dataset…")
-def load_cached(dataset_id: str, version_number: int) -> pd.DataFrame:
+def load_cached(version_id: str) -> pd.DataFrame:
     with session_scope() as s:
-        # latest_version is queried fresh outside the cache; version_number keys it
-        ver = dataset_service.latest_version(s, uuid.UUID(dataset_id))
-        df, _ = dataset_service.load_version_dataframe(s, ver.id)
+        df, _ = dataset_service.load_version_dataframe(s, uuid.UUID(version_id))
     return df
 
 
 dataset_id = dataset_selector()
 if dataset_id:
+    _vrows = dataset_versions_cached(dataset_id)
+    if not _vrows:
+        empty_state("This dataset has no versions yet.")
+        st.stop()
     try:
-        with session_scope() as _s:
-            _ver = dataset_service.latest_version(_s, uuid.UUID(dataset_id))
-        df = load_cached(dataset_id, _ver.version_number if _ver else 0)
+        df = load_cached(_vrows[0]["id"])
     except Exception as exc:
         st.error(f"Could not load dataset: {exc}")
         st.stop()

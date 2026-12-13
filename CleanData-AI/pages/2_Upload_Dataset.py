@@ -107,6 +107,7 @@ if pending is not None:
                 result = profiling_service.profile_and_save(s, dataset.id, version.id if version else None, df)
             st.session_state["active_dataset_id"] = str(dataset.id)
             st.session_state.pop("pending_upload", None)
+            st.cache_data.clear()
             stats = result["dataset_stats"]
             st.success(
                 f"Saved as dataset `{dataset.id}` — {stats['row_count']:,} rows × "

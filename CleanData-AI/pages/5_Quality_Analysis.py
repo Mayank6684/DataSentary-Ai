@@ -15,7 +15,7 @@ import streamlit as st
 
 from config.database import session_scope
 from services import dataset_service, quality_service
-from utils.ui import apply_theme, dataset_selector, empty_state, page_header
+from utils.ui import apply_theme, dataset_selector, dataset_versions_cached, empty_state, page_header, quality_issues_cached
 
 st.set_page_config(page_title="Quality Analysis · CleanData AI", page_icon="🧹", layout="wide")
 apply_theme()
@@ -29,19 +29,19 @@ SEV_ICON = {"critical": "🔴", "high": "🟠", "medium": "🟡", "low": "🟢"}
 
 
 @st.cache_data(show_spinner="Loading dataset…")
-def load_cached(dataset_id: str, version_number: int) -> pd.DataFrame:
+def load_cached(version_id: str) -> pd.DataFrame:
     with session_scope() as s:
-        # latest_version is queried fresh outside the cache; version_number keys it
-        ver = dataset_service.latest_version(s, uuid.UUID(dataset_id))
-        df, _ = dataset_service.load_version_dataframe(s, ver.id)
+        df, _ = dataset_service.load_version_dataframe(s, uuid.UUID(version_id))
     return df
 
 
 dataset_id = dataset_selector()
 if dataset_id:
-    with session_scope() as _s:
-        _ver = dataset_service.latest_version(_s, uuid.UUID(dataset_id))
-    df = load_cached(dataset_id, _ver.version_number if _ver else 0)
+    _vrows0 = dataset_versions_cached(dataset_id)
+    if not _vrows0:
+        empty_state("This dataset has no versions yet.")
+        st.stop()
+    df = load_cached(_vrows0[0]["id"])
     uid = uuid.UUID(dataset_id)
 
     c1, c2 = st.columns([2, 1])
@@ -60,15 +60,16 @@ if dataset_id:
             "issues": result["issues"],
             "scores": result["scores"],
         }
+        st.cache_data.clear()
         st.success(f"Analysis saved: {len(result['issues'])} issue groups, quality score {result['scores']['score']:.1f}/100.")
         st.rerun()
 
     # Load saved result: session first, else recompute display from DB issues + stored score
     cached = st.session_state.get("quality_result")
-    with session_scope() as s:
-        version = dataset_service.latest_version(s, uid)
-        saved_issues = quality_service.load_issues(s, uid, version.id if version else None)
-        stored_score = version.quality_score if version else None
+    _vrows = dataset_versions_cached(dataset_id)
+    _latest = _vrows[0] if _vrows else None
+    saved_issues = quality_issues_cached(dataset_id, _latest["id"] if _latest else None)
+    stored_score = _latest["score"] if _latest else None
 
     if cached and cached["dataset_id"] == dataset_id:
         issues, scores = cached["issues"], cached["scores"]

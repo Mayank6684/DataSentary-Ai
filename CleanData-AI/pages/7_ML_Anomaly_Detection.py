@@ -23,7 +23,7 @@ from core.ml.evaluation import evaluate_predictions, generate_synthetic_dataset
 from core.ml.features import FeatureError, candidate_categorical_features, candidate_numeric_features
 from database.models import DatasetVersion
 from services import dataset_service, ml_service
-from utils.ui import apply_theme, dataset_selector, empty_state, page_header
+from utils.ui import anomalies_cached, apply_theme, dataset_selector, dataset_versions_cached, empty_state, ml_runs_cached, page_header
 from visualizations.anomaly_charts import score_distribution_fig
 
 st.set_page_config(page_title="ML Anomaly Detection · CleanData AI", page_icon="🧹", layout="wide")
@@ -45,12 +45,7 @@ def load_version_cached(version_id: str) -> pd.DataFrame:
 dataset_id = dataset_selector()
 if dataset_id:
     uid = uuid.UUID(dataset_id)
-    with session_scope() as s:
-        versions = s.scalars(
-            select(DatasetVersion).where(DatasetVersion.dataset_id == uid)
-            .order_by(DatasetVersion.version_number.desc())
-        ).all()
-        version_rows = [{"id": str(v.id), "number": v.version_number, "kind": v.kind} for v in versions]
+    version_rows = dataset_versions_cached(dataset_id)
     if not version_rows:
         empty_state("This dataset has no versions yet.")
         st.stop()
@@ -113,14 +108,14 @@ if dataset_id:
                 if outcome["feature_meta"]["dropped"]:
                     st.caption(f"Dropped features: {outcome['feature_meta']['dropped']}")
                 st.plotly_chart(score_distribution_fig(outcome["scores"], outcome["mask"]), use_container_width=True)
+                st.cache_data.clear()
                 st.rerun()
             except (FeatureError, DetectorError, ValueError) as exc:
                 st.error(str(exc))
 
     # --- past runs & review ------------------------------------------------------
     st.markdown("### Past runs & anomaly review")
-    with session_scope() as s:
-        runs = ml_service.list_runs(s, uid)
+    runs = ml_runs_cached(dataset_id)
     if not runs:
         empty_state("No ML runs yet for this dataset. Configure a model above and run detection.")
     else:
@@ -133,8 +128,7 @@ if dataset_id:
             st.write(f"Metrics: {chosen_run['metrics']} · Model file: `{chosen_run['model_path'] or '— (statistical/LOF: none persisted)'}`")
             st.caption("No ground-truth labels exist for real data — precision/recall are not reported here. Use human review.")
 
-        with session_scope() as s:
-            anomalies = ml_service.load_anomalies(s, uuid.UUID(chosen_run["id"]))
+        anomalies = anomalies_cached(chosen_run["id"])
         if anomalies:
             status_counts = pd.Series([a["review_status"] for a in anomalies]).value_counts().to_dict()
             st.caption(f"Review status counts: {status_counts}")
@@ -154,6 +148,7 @@ if dataset_id:
                 if col.button(label, key=f"rev_{picked['id']}_{status}"):
                     with session_scope() as s:
                         ml_service.set_review_status(s, uuid.UUID(picked["id"]), status)
+                    st.cache_data.clear()
                     st.success(f"Record {picked['record_ref']} marked '{status}' (record itself unchanged).")
                     st.rerun()
             table = pd.DataFrame(

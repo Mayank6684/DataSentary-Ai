@@ -11,7 +11,7 @@ if str(ROOT) not in sys.path:
 import pandas as pd
 import streamlit as st
 
-from utils.ui import apply_theme, db_status, hero, kpi_cards, score_donut
+from utils.ui import apply_theme, dataset_summaries_cached, db_status, hero, kpi_cards, latest_quality_score_cached, score_donut
 
 st.set_page_config(page_title="Home · CleanData AI", page_icon="🧹", layout="wide")
 apply_theme()
@@ -26,21 +26,10 @@ dataset_count, score_metric, latest_score = "—", "—", None
 recent = pd.DataFrame()
 if status.get("ok"):
     try:
-        from config.database import session_scope
-        from database.models import DatasetVersion
-        from services.dataset_service import list_summaries
-        from sqlalchemy import select
-
-        with session_scope() as s:
-            summaries = list_summaries(s, limit=8)
-            dataset_count = f"{len(summaries):,}" if summaries else "0"
-            latest_score = s.scalar(
-                select(DatasetVersion.quality_score)
-                .where(DatasetVersion.quality_score.is_not(None))
-                .order_by(DatasetVersion.created_at.desc())
-                .limit(1)
-            )
-            recent = pd.DataFrame(summaries)
+        summaries_all = dataset_summaries_cached()
+        dataset_count = f"{len(summaries_all):,}"
+        latest_score = latest_quality_score_cached()
+        recent = pd.DataFrame(summaries_all[:8])
     except Exception:
         pass
 if latest_score is not None:

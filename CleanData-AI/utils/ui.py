@@ -235,14 +235,152 @@ def empty_state(message: str) -> None:
     st.markdown(f'<div class="cd-card">✨ {message}</div>', unsafe_allow_html=True)
 
 
-def dataset_selector(key: str = "dataset_selector") -> str | None:
-    """Dropdown of DB datasets; defaults to session active dataset or latest."""
+# --- cached DB lookups (cloud latency: avoid re-querying Supabase on every rerun) ---
+@st.cache_data(ttl=30, show_spinner=False)
+def dataset_summaries_cached() -> list[dict]:
     from config.database import session_scope
     from services.dataset_service import list_summaries
 
+    with session_scope() as s:
+        return list_summaries(s)
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def dataset_versions_cached(dataset_id: str) -> list[dict]:
+    import uuid as _uuid
+
+    from sqlalchemy import select
+
+    from config.database import session_scope
+    from database.models import DatasetVersion
+
+    with session_scope() as s:
+        rows = s.scalars(
+            select(DatasetVersion)
+            .where(DatasetVersion.dataset_id == _uuid.UUID(dataset_id))
+            .order_by(DatasetVersion.version_number.desc())
+        ).all()
+        return [
+            {"id": str(v.id), "number": v.version_number, "kind": v.kind,
+             "rows": v.row_count, "cols": v.column_count, "score": v.quality_score}
+            for v in rows
+        ]
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def latest_quality_score_cached() -> float | None:
+    from sqlalchemy import select
+
+    from config.database import session_scope
+    from database.models import DatasetVersion
+
+    with session_scope() as s:
+        return s.scalar(
+            select(DatasetVersion.quality_score)
+            .where(DatasetVersion.quality_score.is_not(None))
+            .order_by(DatasetVersion.created_at.desc())
+            .limit(1)
+        )
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def quality_issues_cached(dataset_id: str, version_id: str | None) -> list[dict]:
+    import uuid as _uuid
+
+    from config.database import session_scope
+    from services import quality_service
+
+    with session_scope() as s:
+        return quality_service.load_issues(
+            s, _uuid.UUID(dataset_id), _uuid.UUID(version_id) if version_id else None
+        )
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def ml_runs_cached(dataset_id: str) -> list[dict]:
+    import uuid as _uuid
+
+    from config.database import session_scope
+    from services import ml_service
+
+    with session_scope() as s:
+        return ml_service.list_runs(s, _uuid.UUID(dataset_id))
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def quality_summaries_cached(dataset_id: str):
+    import uuid as _uuid
+
+    from config.database import session_scope
+    from services import analytics_service
+
+    with session_scope() as s:
+        return analytics_service.quality_summaries(s, _uuid.UUID(dataset_id))
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def cleaning_runs_cached(dataset_id: str) -> list[dict]:
+    import uuid as _uuid
+
+    from config.database import session_scope
+    from services import cleaning_service
+
+    with session_scope() as s:
+        return cleaning_service.list_runs(s, _uuid.UUID(dataset_id))
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def profiles_cached(dataset_id: str, version_id: str | None) -> list[dict]:
+    import uuid as _uuid
+
+    from config.database import session_scope
+    from services import profiling_service
+
+    with session_scope() as s:
+        return profiling_service.load_profiles(
+            s, _uuid.UUID(dataset_id), _uuid.UUID(version_id) if version_id else None
+        )
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def anomalies_cached(ml_run_id: str) -> list[dict]:
+    import uuid as _uuid
+
+    from config.database import session_scope
+    from services import ml_service
+
+    with session_scope() as s:
+        return ml_service.load_anomalies(s, _uuid.UUID(ml_run_id))
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def cleaning_run_actions_cached(run_id: str) -> list[dict]:
+    import uuid as _uuid
+
+    from config.database import session_scope
+    from services import cleaning_service
+
+    with session_scope() as s:
+        return cleaning_service.load_run_actions(s, _uuid.UUID(run_id))
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def report_data_cached(dataset_id: str, version_id: str):
+    import uuid as _uuid
+
+    from config.database import session_scope
+    from services import report_service
+
+    with session_scope() as s:
+        return report_service.build_report_data(
+            s, _uuid.UUID(dataset_id), _uuid.UUID(version_id)
+        )
+
+
+def dataset_selector(key: str = "dataset_selector") -> str | None:
+    """Dropdown of DB datasets; defaults to session active dataset or latest."""
     try:
-        with session_scope() as s:
-            summaries = list_summaries(s)
+        summaries = dataset_summaries_cached()
     except Exception as exc:
         st.error(f"Could not load datasets from PostgreSQL: {exc}")
         return None

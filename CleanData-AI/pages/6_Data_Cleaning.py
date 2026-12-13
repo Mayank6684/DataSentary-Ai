@@ -27,7 +27,7 @@ from core.quality.detector import is_identifier_like
 from core.quality.scorer import score_dataset
 from database.models import DatasetVersion
 from services import dataset_service
-from utils.ui import apply_theme, dataset_selector, empty_state, page_header
+from utils.ui import apply_theme, dataset_selector, dataset_versions_cached, empty_state, page_header
 
 st.set_page_config(page_title="Data Cleaning · CleanData AI", page_icon="🧹", layout="wide")
 apply_theme()
@@ -48,16 +48,7 @@ def load_version_cached(version_id: str) -> pd.DataFrame:
 dataset_id = dataset_selector()
 if dataset_id:
     uid = uuid.UUID(dataset_id)
-    with session_scope() as s:
-        versions = s.scalars(
-            select(DatasetVersion).where(DatasetVersion.dataset_id == uid)
-            .order_by(DatasetVersion.version_number.desc())
-        ).all()
-        version_rows = [
-            {"id": str(v.id), "number": v.version_number, "kind": v.kind,
-             "rows": v.row_count, "cols": v.column_count, "score": v.quality_score}
-            for v in versions
-        ]
+    version_rows = dataset_versions_cached(dataset_id)
     if not version_rows:
         empty_state("This dataset has no versions yet.")
         st.stop()
