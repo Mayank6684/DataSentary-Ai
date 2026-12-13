@@ -30,5 +30,13 @@ def test_sha256_file_changes_with_content(tmp_path):
 
 def test_settings_url_shape():
     from config.settings import settings
-    assert settings.database_url.startswith("postgresql+psycopg://")
-    assert settings.postgres_db in settings.database_url
+
+    url = settings.database_url
+    assert url.startswith("postgresql+psycopg://")
+    if settings.database_url_override:
+        # e.g. Supabase pooler URL: database comes from the URL itself (postgres)
+        from sqlalchemy.engine import make_url
+
+        assert make_url(url).database
+    else:
+        assert settings.postgres_db in url

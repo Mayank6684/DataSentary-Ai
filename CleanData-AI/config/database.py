@@ -15,12 +15,17 @@ log = logging.getLogger(__name__)
 
 
 def get_engine(echo: bool = False) -> Engine:
+    connect_args = {}
+    if settings.is_pgbouncer_pooler:
+        # PgBouncer in transaction mode cannot reuse server-side prepared statements.
+        connect_args["prepare_threshold"] = None
     return create_engine(
         settings.database_url,
         pool_pre_ping=True,
         pool_size=5,
         max_overflow=10,
         echo=echo,
+        connect_args=connect_args,
     )
 
 
