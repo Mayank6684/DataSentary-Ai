@@ -28,23 +28,23 @@ load_dotenv(PROJECT_ROOT / ".env")
 
 def _int_env(name: str, default: int) -> int:
     try:
-        return int(os.getenv(name, default))
+        return int(_config_value(name, str(default)))
     except ValueError:
         return default
 
 
 @dataclass(frozen=True)
 class Settings:
-    app_name: str = field(default_factory=lambda: os.getenv("APP_NAME", "CleanData AI"))
-    app_env: str = field(default_factory=lambda: os.getenv("APP_ENV", "development"))
-    log_level: str = field(default_factory=lambda: os.getenv("LOG_LEVEL", "INFO"))
+    app_name: str = field(default_factory=lambda: _config_value("APP_NAME", "CleanData AI"))
+    app_env: str = field(default_factory=lambda: _config_value("APP_ENV", "development"))
+    log_level: str = field(default_factory=lambda: _config_value("LOG_LEVEL", "INFO"))
     project_root: Path = PROJECT_ROOT
 
-    postgres_host: str = field(default_factory=lambda: os.getenv("POSTGRES_HOST", "localhost"))
+    postgres_host: str = field(default_factory=lambda: _config_value("POSTGRES_HOST", "localhost"))
     postgres_port: int = field(default_factory=lambda: _int_env("POSTGRES_PORT", 5432))
-    postgres_db: str = field(default_factory=lambda: os.getenv("POSTGRES_DB", "cleandata_db"))
-    postgres_user: str = field(default_factory=lambda: os.getenv("POSTGRES_USER", "postgres"))
-    postgres_password: str = field(default_factory=lambda: os.getenv("POSTGRES_PASSWORD", ""))
+    postgres_db: str = field(default_factory=lambda: _config_value("POSTGRES_DB", "cleandata_db"))
+    postgres_user: str = field(default_factory=lambda: _config_value("POSTGRES_USER", "postgres"))
+    postgres_password: str = field(default_factory=lambda: _config_value("POSTGRES_PASSWORD", ""))
     database_url_override: str = field(
     default_factory=lambda: _config_value("DATABASE_URL", "")
 )
@@ -85,7 +85,9 @@ class Settings:
         sslmode=require for *.supabase.com hosts when not already specified.
         """
         if self.database_url_override:
-            url = self.database_url_override
+            url = self.database_url_override.strip().strip('"').strip("'")
+            if url.upper().startswith("DATABASE_URL="):  # pasted whole .env line into secrets
+                url = url.split("=", 1)[1].strip().strip('"').strip("'")
             if url.startswith("postgres://"):
                 url = "postgresql+psycopg://" + url[len("postgres://"):]
             elif url.startswith("postgresql://"):
