@@ -51,8 +51,12 @@ metadata + file paths, never file blobs.
 ## Deployment
 1. **Database:** create a managed PostgreSQL (Supabase/Neon) database `cleandata_db`, then run
    `alembic upgrade head` against it (set `DATABASE_URL` first).
-2. **Streamlit Community Cloud:** point it at this repo / `app.py`; add secrets
-   `POSTGRES_HOST/PORT/DB/USER/PASSWORD` (or `DATABASE_URL`) in the app settings.
+2. **Streamlit Community Cloud:** deployed from `github.com/Mayank6684/DataSentary-Ai` —
+   New app → repository `Mayank6684/DataSentary-Ai`, branch `main`,
+   main file path `CleanData-AI/app.py`. In **Advanced settings → Secrets** add
+   `DATABASE_URL = "postgresql://postgres.<project-ref>:<db-password>@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres"`.
+   (Root-level `requirements.txt` + `.streamlit/config.toml` exist because Streamlit Cloud
+   looks for them at the repository root.)
 3. **Docker:** `docker build -t cleandata-ai .` then
    `docker run -p 8501:8501 --env-file .env cleandata-ai`.
 4. **Storage warning:** container/cloud filesystems are often ephemeral — uploads under `data/`
