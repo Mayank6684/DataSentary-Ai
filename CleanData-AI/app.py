@@ -42,13 +42,15 @@ quick = [
     ("📊 Profile it", "pages/4_Data_Profiling.py"),
     ("🛡️ Check quality & score", "pages/5_Quality_Analysis.py"),
     ("🧽 Clean with approval", "pages/6_Data_Cleaning.py"),
+    ("✏️ Edit cells manually", "pages/12_Data_Editor.py"),
     ("🤖 Hunt anomalies", "pages/7_ML_Anomaly_Detection.py"),
     ("📈 See the dashboard", "pages/8_Analytics_Dashboard.py"),
 ]
 routes = {
     "📤 Upload a dataset": "Upload_Dataset", "📊 Profile it": "Data_Profiling",
     "🛡️ Check quality & score": "Quality_Analysis", "🧽 Clean with approval": "Data_Cleaning",
-    "🤖 Hunt anomalies": "ML_Anomaly_Detection", "📈 See the dashboard": "Analytics_Dashboard",
+    "✏️ Edit cells manually": "Data_Editor", "🤖 Hunt anomalies": "ML_Anomaly_Detection",
+    "📈 See the dashboard": "Analytics_Dashboard",
 }
 for row_start in range(0, len(quick), 3):
     cols = st.columns(3)

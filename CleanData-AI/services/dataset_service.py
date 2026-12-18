@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from config.settings import PROJECT_ROOT, settings
 from core.ingestion.loader import IngestionError
 from database import crud
-from database.models import Dataset
+from database.models import Dataset, DatasetVersion
 from utils.helpers import safe_filename
 
 
@@ -172,3 +172,53 @@ def list_summaries(session: Session, limit: int = 100) -> list[dict]:
         }
         for d in rows
     ]
+
+
+def save_edited_version(
+    session: Session,
+    dataset_id: uuid.UUID,
+    source_version_id: uuid.UUID,
+    edited_df: pd.DataFrame,
+) -> DatasetVersion:
+    """Persist an interactively edited dataframe as a new 'edited' version.
+
+    The raw file and every prior version stay untouched. The edited frame is
+    written to data/processed/<dataset_id>/v<n>.parquet and registered as a
+    new DatasetVersion row so profiling/quality/analytics can run on it.
+    """
+    settings.ensure_data_dirs()
+    version_number = _next_version_number_local(session, dataset_id)
+
+    dest_dir = settings.processed_dir / str(dataset_id)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / f"v{version_number}.parquet"
+    edited_df.to_parquet(dest, index=False)
+    try:
+        rel_path = str(dest.relative_to(PROJECT_ROOT))
+    except ValueError:
+        rel_path = str(dest)
+
+    version = DatasetVersion(
+        dataset_id=dataset_id,
+        version_number=version_number,
+        kind="edited",
+        file_path=rel_path,
+        row_count=int(len(edited_df)),
+        column_count=int(len(edited_df.columns)),
+        metadata_json={"source_version_id": str(source_version_id)},
+    )
+    session.add(version)
+    session.commit()
+    session.refresh(version)
+    return version
+
+
+def _next_version_number_local(session: Session, dataset_id: uuid.UUID) -> int:
+    from sqlalchemy import func
+
+    from database.models import DatasetVersion
+
+    current = session.scalar(
+        select(func.max(DatasetVersion.version_number)).where(DatasetVersion.dataset_id == dataset_id)
+    )
+    return int(current or 0) + 1

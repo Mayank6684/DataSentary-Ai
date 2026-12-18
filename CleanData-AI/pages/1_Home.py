@@ -51,6 +51,7 @@ with left:
         ("📊", "Data Profiling", "pages/4_Data_Profiling.py"),
         ("🛡️", "Quality Analysis", "pages/5_Quality_Analysis.py"),
         ("🧽", "Data Cleaning", "pages/6_Data_Cleaning.py"),
+        ("✏️", "Data Editor", "pages/12_Data_Editor.py"),
         ("🤖", "ML Anomaly Detection", "pages/7_ML_Anomaly_Detection.py"),
         ("📈", "Analytics Dashboard", "pages/8_Analytics_Dashboard.py"),
         ("🕘", "Cleaning History", "pages/9_Cleaning_History.py"),
@@ -59,7 +60,7 @@ with left:
     routes = {
         "Upload Dataset": "Upload_Dataset", "Data Explorer": "Data_Explorer",
         "Data Profiling": "Data_Profiling", "Quality Analysis": "Quality_Analysis",
-        "Data Cleaning": "Data_Cleaning", "ML Anomaly Detection": "ML_Anomaly_Detection",
+        "Data Cleaning": "Data_Cleaning", "Data Editor": "Data_Editor", "ML Anomaly Detection": "ML_Anomaly_Detection",
         "Analytics Dashboard": "Analytics_Dashboard", "Cleaning History": "Cleaning_History",
         "Reports & Export": "Reports_Export",
     }
