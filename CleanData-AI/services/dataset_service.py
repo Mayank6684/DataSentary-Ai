@@ -135,26 +135,53 @@ def load_active_dataframe(session: Session, dataset_id: uuid.UUID) -> tuple[pd.D
 
 
 def load_version_dataframe(session: Session, version_id: uuid.UUID) -> tuple[pd.DataFrame, dict]:
-    """Load a specific dataset version (raw via staging parquet, cleaned via its parquet file)."""
-    from sqlalchemy import select
+    """Load a specific dataset version.
 
-    from database.models import DatasetVersion
+    Tries the version's own file, then its staging parquet, then falls back to
+    the dataset's raw upload file. Raises a clear, actionable error when none of
+    these files exist on the current instance (e.g. a fresh Streamlit Cloud
+    container that never processed this dataset).
+    """
+    from core.ingestion.loader import load_dataframe
 
     version = session.get(DatasetVersion, version_id)
     if version is None:
         raise IngestionError("Dataset version not found.")
-    path = _resolve(version.file_path)
-    meta = version.metadata_json or {}
-    if path.suffix.lower() == ".parquet" and path.exists():
-        return pd.read_parquet(path), {"source": "parquet", "version": version.version_number}
-    staging_rel = meta.get("staging_parquet")
-    if staging_rel and _resolve(staging_rel).exists():
-        return pd.read_parquet(_resolve(staging_rel)), {"source": "staging_parquet", "version": version.version_number}
-    from core.ingestion.loader import load_dataframe
 
-    df, load_meta = load_dataframe(path.read_bytes(), path.name)
-    load_meta.update(source="raw", version=version.version_number)
-    return df, load_meta
+    candidates: list[tuple[str, Path]] = []
+    candidates.append(("version file", _resolve(version.file_path)))
+    meta = version.metadata_json or {}
+    staging_rel = meta.get("staging_parquet")
+    if staging_rel:
+        candidates.append(("staging parquet", _resolve(staging_rel)))
+
+    for label, p in candidates:
+        try:
+            if p.suffix.lower() == ".parquet" and p.exists():
+                return pd.read_parquet(p), {"source": label, "version": version.version_number}
+            data = p.read_bytes()
+            df, load_meta = load_dataframe(data, p.name)
+            load_meta.update(source=label, version=version.version_number)
+            return df, load_meta
+        except FileNotFoundError:
+            continue
+
+    # Last resort: fall back to the dataset's raw upload file.
+    dataset = session.get(Dataset, version.dataset_id)
+    if dataset and dataset.file_path:
+        raw_path = _resolve(dataset.file_path)
+        try:
+            data = raw_path.read_bytes()
+            df, load_meta = load_dataframe(data, raw_path.name)
+            load_meta.update(source="raw", version=version.version_number)
+            return df, load_meta
+        except FileNotFoundError:
+            pass
+
+    raise IngestionError(
+        "Dataset file is not available on this instance. "
+        "Please re-upload the dataset so processed files are regenerated."
+    )
 
 
 def list_summaries(session: Session, limit: int = 100) -> list[dict]:
