@@ -25,7 +25,12 @@ html, body, [class*="css"] { font-family: 'Inter', -apple-system, 'Segoe UI', sa
 
 header[data-testid="stHeader"] { background: transparent; border-bottom: 1px solid var(--line); }
 section[data-testid="stSidebar"] {
-  background: var(--card) !important; border-right: 1px solid var(--line);
+  background: #ffffff !important; background-color: #ffffff !important;
+  border-right: 1px solid var(--line);
+}
+section[data-testid="stSidebar"] > div,
+section[data-testid="stSidebar"] [data-testid="stSidebarContent"] {
+  background: #ffffff !important; background-color: #ffffff !important;
 }
 section[data-testid="stSidebar"] * { color: var(--ink-soft) !important; }
 section[data-testid="stSidebar"] [data-testid="stSidebarNav"] a {
