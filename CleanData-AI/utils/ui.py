@@ -21,18 +21,35 @@ _CSS = """
   --danger:#dc2626;
 }
 html, body, [class*="css"] { font-family: 'Inter', -apple-system, 'Segoe UI', sans-serif; color: var(--ink); }
-.stApp { background: var(--bg); }
+.stApp { background: var(--bg) !important; }
+[data-testid="stAppViewContainer"] { background: var(--bg) !important; }
+[data-testid="stMain"], [data-testid="stMainBlock"] { background: var(--bg) !important; }
+[data-testid="stSidebar"] .block-container { background: #ffffff !important; }
 
 header[data-testid="stHeader"] { background: transparent; border-bottom: 1px solid var(--line); }
-section[data-testid="stSidebar"] {
+section[data-testid="stSidebar"],
+section[data-testid="stSidebar"] > div,
+section[data-testid="stSidebar"] [data-testid="stSidebarContent"],
+section[data-testid="stSidebar"] .block-container,
+section[data-testid="stSidebar"] [class*="sidebar"] {
   background: #ffffff !important; background-color: #ffffff !important;
   border-right: 1px solid var(--line);
 }
-section[data-testid="stSidebar"] > div,
-section[data-testid="stSidebar"] [data-testid="stSidebarContent"] {
-  background: #ffffff !important; background-color: #ffffff !important;
+section[data-testid="stSidebar"] [class*="sidebar"] p,
+section[data-testid="stSidebar"] [class*="sidebar"] div,
+section[data-testid="stSidebar"] [class*="sidebar"] span,
+section[data-testid="stSidebar"] [class*="sidebar"] label {
+  color: var(--ink-soft) !important;
 }
-section[data-testid="stSidebar"] * { color: var(--ink-soft) !important; }
+section[data-testid="stSidebarNav"] a {
+  color: var(--muted) !important;
+  background: transparent !important;
+}
+section[data-testid="stSidebarNav"] a:hover,
+section[data-testid="stSidebarNav"] a[aria-current="page"] {
+  background: #eff6ff !important;
+  color: var(--primary) !important;
+}
 section[data-testid="stSidebar"] [data-testid="stSidebarNav"] a {
   border-radius: 8px; margin: 2px 8px; padding: 6px 10px; font-weight: 500; font-size: .88rem;
   transition: all .15s ease; color: var(--muted) !important; border: 1px solid transparent;
